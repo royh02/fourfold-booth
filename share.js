@@ -15,6 +15,7 @@ if (!response.ok) {
   const grid = document.querySelector('#share-photos');
   session.photoUrls.forEach((url, index) => {
     const card = document.createElement('article');
+    card.className = 'share-photo';
     const image = document.createElement('img'); image.src = url; image.alt = `Photo ${index + 1}`;
     const link = document.createElement('a'); link.href = `${url}?download=1`; link.download = `fourfold-photo-${index + 1}.jpg`; link.textContent = `Download photo ${index + 1}`;
     card.append(image, link); grid.append(card);

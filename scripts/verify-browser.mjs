@@ -131,6 +131,15 @@ await pickupPage.goto(pickupUrl);
 await pickupPage.waitForSelector('#share-strip[src]');
 const individualDownloads = await pickupPage.locator('#share-photos a[download]').count();
 if (individualDownloads !== 8) failures.push(`Expected 8 individual downloads, found ${individualDownloads}.`);
+const sharePhotoCards = await pickupPage.locator('#share-photos .share-photo').count();
+assert.equal(sharePhotoCards, 8, 'shared photos use the styled gallery cards');
+const sharePhotoShape = await pickupPage.locator('#share-photos .share-photo img').first().evaluate(image => ({
+  aspect: image.getBoundingClientRect().width / image.getBoundingClientRect().height,
+  objectFit: getComputedStyle(image).objectFit,
+}));
+assert.ok(Math.abs(sharePhotoShape.aspect - 4 / 3) < .01, 'shared photos keep their 4:3 shape');
+assert.equal(sharePhotoShape.objectFit, 'cover');
+assert.equal(await pickupPage.locator('#share-strip').evaluate(image => image.parentElement.classList.contains('share-strip')), true, 'the strip uses its styled frame');
 const stripDownload = await pickupPage.locator('#download-strip').getAttribute('href');
 if (!stripDownload || (await pickupPage.request.get(new URL(stripDownload, pickupUrl).toString())).status() !== 200) failures.push('Strip download did not return an image.');
 assert.ok((await (await pickupPage.request.get(new URL(stripDownload, pickupUrl).toString())).body()).equals(finishedStrip), 'published PNG matches the preview');

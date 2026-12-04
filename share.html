@@ -1,1 +1,37 @@
-<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Your Fourfold photos</title><link rel="stylesheet" href="/style.css"></head><body><main class="share-page"><a class="wordmark" href="/">fourfold✳</a><section id="share-content"><p class="eyebrow">A LITTLE MOMENT TO KEEP</p><h1>Your photos are here.</h1><p id="share-expiry"></p><img id="share-strip" class="share-strip" alt="Your four-cut strip"><a id="download-strip" class="primary large">Download your strip</a><h2>All eight photos</h2><div id="share-photos" class="photo-grid"></div></section><section id="share-error" hidden><h1>This link has expired.</h1><p>Photo links are available for seven days.</p></section></main><script type="module" src="/share.js"></script></body></html>
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Your Fourfold photos</title>
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<main>
+  <a class="wordmark" href="/">fourfold✳</a>
+  <div id="share-content">
+    <header class="share-heading">
+      <p class="eyebrow">A LITTLE MOMENT TO KEEP</p>
+      <h1>Your photos are here.</h1>
+      <p id="share-expiry" class="small-note"></p>
+    </header>
+    <div class="share-layout">
+      <section class="share-strip" aria-label="Your finished photo strip">
+        <img id="share-strip" alt="Your four-cut strip">
+        <a id="download-strip" class="primary large">Download your strip</a>
+      </section>
+      <section class="share-originals">
+        <h2>All eight photos</h2>
+        <p class="small-note">Choose the individual shots you want to keep.</p>
+        <div id="share-photos" class="share-photos"></div>
+      </section>
+    </div>
+  </div>
+  <section id="share-error" class="share-error" hidden>
+    <h1>This link has expired.</h1>
+    <p>Photo links are available for seven days.</p>
+  </section>
+</main>
+<script type="module" src="/share.js"></script>
+</body>
+</html>
