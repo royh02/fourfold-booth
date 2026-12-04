@@ -1,0 +1,10 @@
+node_modules/
+.data/
+dist/
+.env
+artifacts/
+.audit/
+.DS_Store
+
+# Local Netlify folder
+.netlify/
