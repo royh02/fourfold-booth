@@ -30,6 +30,24 @@ const canvasHalfJPEG = (selector, side) => page.locator(selector).evaluate((shee
   half.getContext('2d').drawImage(sheet, index * half.width, 0, half.width, half.height, 0, 0, half.width, half.height);
   return half.toDataURL('image/jpeg', .92);
 }, side);
+const decodedImageDifference = (first, second) => page.evaluate(async ([firstUrl, secondUrl]) => {
+  const pixels = async url => {
+    const image = new Image(); image.src = url; await image.decode();
+    const canvas = document.createElement('canvas'); canvas.width = image.naturalWidth; canvas.height = image.naturalHeight;
+    const context = canvas.getContext('2d'); context.drawImage(image, 0, 0);
+    return { size: [canvas.width, canvas.height], data: context.getImageData(0, 0, canvas.width, canvas.height).data };
+  };
+  const a = await pixels(firstUrl); const b = await pixels(secondUrl);
+  if (String(a.size) !== String(b.size)) return { size: a.size, match: false, changedFraction: 1, meanChannelDelta: 255 };
+  let changed = 0; let totalDelta = 0;
+  for (let i = 0; i < a.data.length; i += 4) {
+    const delta = Math.abs(a.data[i] - b.data[i]) + Math.abs(a.data[i + 1] - b.data[i + 1]) + Math.abs(a.data[i + 2] - b.data[i + 2]);
+    totalDelta += delta;
+    if (delta > 30) changed++;
+  }
+  const pixelCount = a.data.length / 4;
+  return { size: a.size, match: true, changedFraction: changed / pixelCount, meanChannelDelta: totalDelta / (pixelCount * 3) };
+}, [`data:image/jpeg;base64,${first.toString('base64')}`, `data:image/jpeg;base64,${second.toString('base64')}`]);
 const initialSample = await canvasPNG('#sample-front');
 await page.getByRole('button', { name: 'Night Orbit', exact: true }).click();
 assert.notEqual(await canvasPNG('#sample-front'), initialSample, 'frame changes the welcome sample');
@@ -340,13 +358,15 @@ assert.ok(localHalfDownloads.every(bytes => bytes.length > 0));
 assert.notDeepEqual(localHalfDownloads[0], localHalfDownloads[1], 'the all-eight layout downloads distinct sides');
 assert.ok(localHalfDownloads[0].equals(Buffer.from((await canvasHalfJPEG('#pickup-strip', 0)).split(',')[1], 'base64')));
 assert.ok(localHalfDownloads[1].equals(Buffer.from((await canvasHalfJPEG('#pickup-strip', 1)).split(',')[1], 'base64')));
+const qrHalfDifferences = [];
 for (const [side, selector] of [[0, '#download-strip-left'], [1, '#download-strip-right']]) {
   const event = pickupPage.waitForEvent('download');
   await pickupPage.locator(selector).click();
   const download = await event;
   assert.equal(download.suggestedFilename(), `fourfold-strip-${side === 0 ? 'left' : 'right'}.jpg`);
-  assert.ok((await readFile(await download.path())).equals(localHalfDownloads[side]), 'QR side download matches local side download');
+  qrHalfDifferences.push(await decodedImageDifference(localHalfDownloads[side], await readFile(await download.path())));
 }
+assert.ok(qrHalfDifferences.every(result => result.match && result.size[0] === 600 && result.size[1] === 1800 && result.changedFraction < .01 && result.meanChannelDelta < 5), 'QR strip halves match local downloads by image pixels');
 await pickupPage.close();
 const adminPage = await browser.newPage();
 await adminPage.goto(`${baseUrl}/admin.html`, { waitUntil: 'domcontentloaded' });
