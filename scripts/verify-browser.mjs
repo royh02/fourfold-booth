@@ -25,6 +25,11 @@ const frameCount = await page.locator('#frame-options button').count();
 assert.equal(frameCount, 8);
 const canvasPNG = selector => page.locator(selector).evaluate(canvas => canvas.toDataURL());
 const canvasJPEG = selector => page.locator(selector).evaluate(canvas => canvas.toDataURL('image/jpeg', .92));
+const canvasHalfJPEG = (selector, side) => page.locator(selector).evaluate((sheet, index) => {
+  const half = document.createElement('canvas'); half.width = sheet.width / 2; half.height = sheet.height;
+  half.getContext('2d').drawImage(sheet, index * half.width, 0, half.width, half.height, 0, 0, half.width, half.height);
+  return half.toDataURL('image/jpeg', .92);
+}, side);
 const initialSample = await canvasPNG('#sample-front');
 await page.getByRole('button', { name: 'Night Orbit', exact: true }).click();
 assert.notEqual(await canvasPNG('#sample-front'), initialSample, 'frame changes the welcome sample');
@@ -259,8 +264,18 @@ const finishedStrip = Buffer.from((await canvasJPEG('#strip-preview')).split(','
 const downloadEvent = page.waitForEvent('download');
 await page.locator('#save-local').click();
 const localStrip = await downloadEvent;
-assert.equal(localStrip.suggestedFilename(), 'fourfold.jpg');
+assert.equal(localStrip.suggestedFilename(), 'fourfold-strips-together.jpg');
 assert.ok((await readFile(await localStrip.path())).equals(finishedStrip), 'download matches preview');
+const styleHalfDownloads = [];
+for (const [side, selector] of [[0, '#save-local-left'], [1, '#save-local-right']]) {
+  const event = page.waitForEvent('download');
+  await page.locator(selector).click();
+  const download = await event;
+  assert.equal(download.suggestedFilename(), `fourfold-strip-${side === 0 ? 'left' : 'right'}.jpg`);
+  styleHalfDownloads.push(await readFile(await download.path()));
+  assert.ok(styleHalfDownloads[side].equals(Buffer.from((await canvasHalfJPEG('#strip-preview', side)).split(',')[1], 'base64')));
+}
+assert.notDeepEqual(styleHalfDownloads[0], styleHalfDownloads[1], 'the all-eight layout saves distinct sides separately');
 
 await page.locator('#gallery-consent').waitFor({ state: 'visible' });
 if (shareToGallery) await page.locator('#share-gallery').check();
@@ -277,9 +292,11 @@ assert.ok(Buffer.from(uploadParts.strip.split(',')[1], 'base64').equals(finished
 await page.waitForSelector('#pickup-screen:not([hidden])', { timeout: 20000 });
 const pickupUrl = await page.locator('#pickup-link').getAttribute('href');
 if (!pickupUrl) failures.push('Published session did not return a pickup URL.');
-const pickupPage = await browser.newPage();
+const pickupPage = await browser.newPage({ viewport: { width: 390, height: 844 } });
 await pickupPage.goto(pickupUrl);
 await pickupPage.waitForSelector('#share-strip[src]');
+await pickupPage.waitForFunction(() => Boolean(document.querySelector('#download-strip-left').onclick));
+assert.equal(await pickupPage.evaluate(() => document.documentElement.scrollWidth > innerWidth), false, 'QR downloads fit on mobile');
 const individualDownloads = await pickupPage.locator('#share-photos a[download]').count();
 if (individualDownloads !== 8) failures.push(`Expected 8 individual downloads, found ${individualDownloads}.`);
 const sharePhotoCards = await pickupPage.locator('#share-photos .share-photo').count();
@@ -293,7 +310,7 @@ assert.equal(sharePhotoShape.objectFit, 'cover');
 assert.equal(await pickupPage.locator('#share-strip').evaluate(image => image.parentElement.classList.contains('share-strip')), true, 'the strip uses its styled frame');
 const stripDownload = await pickupPage.locator('#download-strip').getAttribute('href');
 if (!stripDownload || (await pickupPage.request.get(new URL(stripDownload, pickupUrl).toString())).status() !== 200) failures.push('Strip download did not return an image.');
-assert.equal(await pickupPage.locator('#download-strip').getAttribute('download'), 'fourfold-strip.jpg');
+assert.equal(await pickupPage.locator('#download-strip').getAttribute('download'), 'fourfold-strips-together.jpg');
 const stripResponse = await pickupPage.request.get(new URL(stripDownload, pickupUrl).toString());
 assert.equal(stripResponse.headers()['content-type'], 'image/jpeg');
 assert.ok((await stripResponse.body()).equals(finishedStrip), 'QR download matches the local strip');
@@ -309,8 +326,27 @@ assert.equal(pickupMatchesQR, true, 'pickup preview uses the exact published JPE
 const pickupDownloadEvent = page.waitForEvent('download');
 await page.locator('#pickup-save').click();
 const pickupDownload = await pickupDownloadEvent;
-assert.equal(pickupDownload.suggestedFilename(), 'fourfold.jpg');
+assert.equal(pickupDownload.suggestedFilename(), 'fourfold-strips-together.jpg');
 assert.ok((await readFile(await pickupDownload.path())).equals(finishedStrip), 'pickup save matches the QR download');
+const localHalfDownloads = [];
+for (const [side, selector] of [[0, '#pickup-save-left'], [1, '#pickup-save-right']]) {
+  const event = page.waitForEvent('download');
+  await page.locator(selector).click();
+  const download = await event;
+  assert.equal(download.suggestedFilename(), `fourfold-strip-${side === 0 ? 'left' : 'right'}.jpg`);
+  localHalfDownloads.push(await readFile(await download.path()));
+}
+assert.ok(localHalfDownloads.every(bytes => bytes.length > 0));
+assert.notDeepEqual(localHalfDownloads[0], localHalfDownloads[1], 'the all-eight layout downloads distinct sides');
+assert.ok(localHalfDownloads[0].equals(Buffer.from((await canvasHalfJPEG('#pickup-strip', 0)).split(',')[1], 'base64')));
+assert.ok(localHalfDownloads[1].equals(Buffer.from((await canvasHalfJPEG('#pickup-strip', 1)).split(',')[1], 'base64')));
+for (const [side, selector] of [[0, '#download-strip-left'], [1, '#download-strip-right']]) {
+  const event = pickupPage.waitForEvent('download');
+  await pickupPage.locator(selector).click();
+  const download = await event;
+  assert.equal(download.suggestedFilename(), `fourfold-strip-${side === 0 ? 'left' : 'right'}.jpg`);
+  assert.ok((await readFile(await download.path())).equals(localHalfDownloads[side]), 'QR side download matches local side download');
+}
 await pickupPage.close();
 const adminPage = await browser.newPage();
 await adminPage.goto(`${baseUrl}/admin.html`, { waitUntil: 'domcontentloaded' });
@@ -346,6 +382,8 @@ const legacyShare = await browser.newPage();
 await legacyShare.goto(legacySession.url);
 await legacyShare.waitForFunction(() => document.querySelector('#download-strip').getAttribute('download') === 'fourfold-strip.png');
 assert.equal(await legacyShare.locator('#download-strip').getAttribute('download'), 'fourfold-strip.png');
+await legacyShare.locator('#download-strip-left').waitFor({ state: 'visible' });
+assert.equal(await legacyShare.locator('#download-strip-right').isVisible(), false, 'legacy single-strip sessions do not show an empty right download');
 await legacyShare.close();
 await page.setViewportSize({ width: 390, height: 844 });
 await page.screenshot({ path: 'artifacts/mobile.png', fullPage: true });

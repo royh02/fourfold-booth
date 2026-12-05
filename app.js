@@ -679,16 +679,24 @@ $('#confirm-retake').onclick = () => { $('#retake-dialog').close(); show('camera
 $('#keep-photos').onclick = () => $('#retake-dialog').close();
 $('#back-select').onclick = () => show('select');
 $('#caption').oninput = renderStrip; $('#show-date').onchange = renderStrip;
-function saveDataUrl(dataUrl) {
+function saveDataUrl(dataUrl, filename = 'fourfold.jpg') {
   const link = document.createElement('a');
   link.href = dataUrl;
-  link.download = 'fourfold.jpg';
+  link.download = filename;
   link.click();
 }
-function saveStrip(canvas) {
-  saveDataUrl(canvas.toDataURL('image/jpeg', .92));
+function saveStrip(canvas, filename = 'fourfold-strips-together.jpg') {
+  saveDataUrl(canvas.toDataURL('image/jpeg', .92), filename);
+}
+function saveStripSide(sheet, side) {
+  const width = sheet.width / 2;
+  const canvas = makeCanvas(width, sheet.height);
+  canvas.getContext('2d').drawImage(sheet, side * width, 0, width, sheet.height, 0, 0, width, sheet.height);
+  saveStrip(canvas, `fourfold-strip-${side === 0 ? 'left' : 'right'}.jpg`);
 }
 $('#save-local').onclick = () => saveStrip($('#strip-preview'));
+$('#save-local-left').onclick = () => saveStripSide($('#strip-preview'), 0);
+$('#save-local-right').onclick = () => saveStripSide($('#strip-preview'), 1);
 $('#publish').onclick = async () => {
   renderStrip(); $('#publish').disabled = true; $('#upload-status').textContent = 'Saving your photos…';
   try {
@@ -708,7 +716,9 @@ $('#publish').onclick = async () => {
   finally { $('#publish').disabled = false; }
 };
 $('#new-session').onclick = () => location.reload();
-$('#pickup-save').onclick = () => saveDataUrl(state.publishedStrip);
+$('#pickup-save').onclick = () => saveDataUrl(state.publishedStrip, 'fourfold-strips-together.jpg');
+$('#pickup-save-left').onclick = () => saveStripSide($('#pickup-strip'), 0);
+$('#pickup-save-right').onclick = () => saveStripSide($('#pickup-strip'), 1);
 $('#fullscreen').onclick = () => document.documentElement.requestFullscreen?.();
 $('#settings-button').onclick = async () => { $('#settings').showModal(); try { const stream = await navigator.mediaDevices.getUserMedia({ video: true }); stream.getTracks().forEach(track => track.stop()); const devices = await navigator.mediaDevices.enumerateDevices(); $('#camera-select').replaceChildren(new Option('Default camera', ''), ...devices.filter(device => device.kind === 'videoinput').map((device, index) => new Option(device.label || `Camera ${index + 1}`, device.deviceId))); } catch { $('#hosting-status').textContent = 'Allow camera access to list connected cameras.'; } };
 $('#event-name').oninput = event => { $('#event-label').textContent = event.target.value || 'A little get-together'; };

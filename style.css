@@ -113,6 +113,10 @@
 #sticker-options button { width: 44px; height: 44px; font-size: 23px; padding: 0; }
 .sticker-actions button { min-height: 40px; padding: 4px; }
 #strip-preview.placing-sticker { cursor: crosshair; }
+.local-strip-downloads, .pickup-strip-downloads, .share-strip-downloads { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin-top: 8px; }
+.local-strip-downloads .secondary, .pickup-strip-downloads .secondary, .share-strip-downloads .secondary { min-height: 48px; padding: 10px 8px; font-size: 12px; }
+.share-strip-downloads { width: 100%; }
+.share-strip .small-note { text-align: center; margin: 10px 0 0; }
 @media(max-width:760px) {
   .organizer-link { position: static; display: block; width: max-content; margin: 8px 16px 0 auto; }
   .viewfinder #camera-welcome { padding: 14px; }
