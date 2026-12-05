@@ -83,8 +83,10 @@ function parseSession(body) {
   if (!body || typeof body !== 'object' || Array.isArray(body)) throw new HttpError(400, 'A session object is required.');
   if (!Array.isArray(body.photos) || body.photos.length !== 8) throw new HttpError(400, 'A session must contain exactly eight photos.');
   if (typeof body.eventName !== 'string' || body.eventName.length > 80) throw new HttpError(400, 'The event name must be at most 80 characters.');
+  const stripFormat = typeof body.strip === 'string' && body.strip.startsWith('data:image/jpeg;base64,') ? 'jpeg' : 'png';
   return {
-    strip: imageBytes(body.strip, 'png'),
+    strip: imageBytes(body.strip, stripFormat),
+    stripExtension: stripFormat === 'jpeg' ? 'jpg' : 'png',
     photos: body.photos.map(photo => imageBytes(photo, 'jpeg')),
     eventName: body.eventName.trim(),
     shareToGallery: body.shareToGallery === true,
@@ -164,7 +166,7 @@ export async function createBoothHandler({ dataDir = resolve(ROOT, '.data'), ass
         }
         if (url.pathname === '/api/admin/gallery') {
           const entries = await boothStorage.listSharedSessions();
-          const gallery = entries.map(metadata => ({ id: metadata.id, eventName: metadata.eventName, expiresAt: metadata.expiresAt, stripUrl: `/media/${metadata.id}/strip.png` }));
+          const gallery = entries.map(metadata => ({ id: metadata.id, eventName: metadata.eventName, expiresAt: metadata.expiresAt, stripUrl: `/media/${metadata.id}/strip.${metadata.stripExtension || 'png'}` }));
           return json(200, gallery, headers);
         }
       }
@@ -198,11 +200,11 @@ export async function createBoothHandler({ dataDir = resolve(ROOT, '.data'), ass
         const metadata = await getSession(metadataMatch[1]);
         return json(200, {
           ...metadata,
-          stripUrl: `/media/${metadata.id}/strip.png`,
+          stripUrl: `/media/${metadata.id}/strip.${metadata.stripExtension || 'png'}`,
           photoUrls: Array.from({ length: 8 }, (_, index) => `/media/${metadata.id}/photo-${index + 1}.jpg`),
         }, headers);
       }
-      const mediaMatch = url.pathname.match(/^\/media\/([a-f0-9]{64})\/(strip\.png|photo-[1-8]\.jpg)$/);
+      const mediaMatch = url.pathname.match(/^\/media\/([a-f0-9]{64})\/(strip\.(?:png|jpg)|photo-[1-8]\.jpg)$/);
       if (mediaMatch) {
         const [, id, filename] = mediaMatch;
         await getSession(id);

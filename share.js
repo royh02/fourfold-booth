@@ -11,7 +11,7 @@ if (!response.ok) {
   strip.src = session.stripUrl;
   const download = document.querySelector('#download-strip');
   download.href = `${session.stripUrl}?download=1`;
-  download.download = 'fourfold-strip.png';
+  download.download = `fourfold-strip.${session.stripUrl.endsWith('.jpg') ? 'jpg' : 'png'}`;
   const grid = document.querySelector('#share-photos');
   session.photoUrls.forEach((url, index) => {
     const card = document.createElement('article');

@@ -2,7 +2,8 @@ const $ = selector => document.querySelector(selector);
 const API_BASE = location.hostname === 'royh02.github.io' ? 'https://fourfold-booth-royh02.netlify.app' : '';
 const apiUrl = path => `${API_BASE}${path}`;
 const state = {
-  phase: 'frame', photos: [], selected: [], generation: 0, stream: null,
+  phase: 'frame', photos: [], selected: [], capture: null,
+  print: { layout: 'matching', stickers: [] }, activeSticker: null, publishedStrip: null,
   frame: 'ribbon', filter: 'original', strength: 100, category: 'All'
 };
 
@@ -307,14 +308,59 @@ function selectedPhotos() {
   return state.selected.map(index => state.photos[index]);
 }
 
+const stripSide = makeCanvas(600, 1800);
+
 function renderStrip() {
   if (state.selected.length !== 4) return;
-  const canvas = $('#strip-preview');
+  const sheet = $('#strip-preview').getContext('2d');
   const date = $('#show-date').checked ? new Date().toLocaleDateString() : '';
-  drawFrameStrip(canvas, selectedPhotos(), state.frame, state.filter, state.strength, $('#caption').value, date);
-  $('#pickup-strip').getContext('2d').drawImage(canvas, 0, 0);
+  function paintSide(photos) {
+    drawFrameStrip(stripSide, photos, state.frame, state.filter, state.strength, $('#caption').value, date);
+    const ctx = stripSide.getContext('2d');
+    ctx.save();
+    ctx.font = '76px "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    for (const { emoji, x, y } of state.print.stickers) {
+      ctx.fillText(emoji, x * stripSide.width, y * stripSide.height);
+    }
+    ctx.restore();
+  }
+  paintSide(selectedPhotos());
+  sheet.drawImage(stripSide, 0, 0);
+  if (state.print.layout === 'all-eight') paintSide(state.photos.filter((_, index) => !state.selected.includes(index)));
+  sheet.drawImage(stripSide, stripSide.width, 0);
   $('#preview-label').textContent = frames[state.frame].name + ' · ' + filters[state.filter].name;
 }
+
+function updatePrintControls() {
+  document.querySelectorAll('[data-layout]').forEach(button => button.setAttribute('aria-pressed', String(button.dataset.layout === state.print.layout)));
+  $('#sticker-options').querySelectorAll('button').forEach(button => button.setAttribute('aria-pressed', String(button.textContent === state.activeSticker)));
+  $('#strip-preview').classList.toggle('placing-sticker', Boolean(state.activeSticker));
+  $('#undo-sticker').disabled = $('#clear-stickers').disabled = !state.print.stickers.length;
+  renderStrip();
+}
+for (const button of document.querySelectorAll('[data-layout]')) {
+  button.onclick = () => { state.print.layout = button.dataset.layout; updatePrintControls(); };
+}
+for (const [emoji, label] of Object.entries({ '✨': 'Sparkles', '💖': 'Heart', '🎀': 'Bow', '⭐': 'Star', '🌸': 'Cherry blossom', '🫧': 'Bubbles', '🧸': 'Teddy bear' })) {
+  const button = choice(label);
+  button.textContent = emoji;
+  button.onclick = () => {
+    state.activeSticker = state.activeSticker === emoji ? null : emoji;
+    updatePrintControls();
+  };
+  $('#sticker-options').append(button);
+}
+$('#strip-preview').onclick = event => {
+  if (!state.activeSticker) return;
+  const box = event.currentTarget.getBoundingClientRect();
+  const stripX = (event.clientX - box.left) / box.width * 2;
+  state.print.stickers.push({ emoji: state.activeSticker, x: stripX % 1, y: (event.clientY - box.top) / box.height });
+  updatePrintControls();
+};
+$('#undo-sticker').onclick = () => { state.print.stickers.pop(); updatePrintControls(); };
+$('#clear-stickers').onclick = () => { state.print.stickers = []; updatePrintControls(); };
 
 function choice(label) {
   const button = document.createElement('button');
@@ -434,35 +480,158 @@ renderFrames($('#frame-options'), samples);
 syncFrames();
 show('frame');
 
+function startVoice(run) {
+  const Recognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+  const status = $('#voice-status');
+  $('#retry-voice').hidden = true;
+  if (!Recognition) {
+    status.textContent = 'Voice recognition is unavailable in this browser. Tap “I’m ready” to take each photo.';
+    return;
+  }
+  let recognition;
+  try { recognition = new Recognition(); }
+  catch {
+    status.textContent = 'Voice recognition could not start. Tap “I’m ready” or listen again.';
+    $('#retry-voice').hidden = false;
+    return;
+  }
+  run.recognition = recognition;
+  recognition.lang = 'en-US';
+  recognition.continuous = true;
+  recognition.interimResults = false;
+  status.textContent = 'Starting microphone… You can also tap.';
+  let lastFinal = -1;
+  let error = '';
+  recognition.onstart = () => {
+    if (state.capture === run) status.textContent = 'Listening for “ready”, “cheese”, or “kimchi”.';
+  };
+  recognition.onresult = event => {
+    if (state.capture !== run || run.recognition !== recognition) return;
+    for (let i = Math.max(event.resultIndex, lastFinal + 1); i < event.results.length; i++) {
+      if (!event.results[i].isFinal) continue;
+      lastFinal = i;
+      const command = event.results[i][0].transcript.trim();
+      if (/^(?:i(?:['’]m| am) |we(?:['’]re| are) |say )?(?:ready|cheese|kimchi)[!.?]*$/i.test(command)) run.ready?.();
+    }
+  };
+  recognition.onerror = event => {
+    if (state.capture !== run) return;
+    error = event.error;
+    status.textContent = error === 'not-allowed' || error === 'service-not-allowed'
+      ? 'Microphone permission was denied. Tap “I’m ready” to take each photo.'
+      : 'Voice recognition paused. Tap “I’m ready” or listen again.';
+  };
+  recognition.onend = () => {
+    if (state.capture !== run || run.recognition !== recognition) return;
+    run.recognition = null;
+    if (!error) status.textContent = 'Listening paused. Tap “I’m ready” or listen again.';
+    $('#retry-voice').hidden = error === 'not-allowed' || error === 'service-not-allowed';
+  };
+  try {
+    recognition.start();
+  } catch {
+    run.recognition = null;
+    status.textContent = 'Voice recognition could not start. Tap “I’m ready” or listen again.';
+    $('#retry-voice').hidden = false;
+  }
+}
+
+function waitForReady(run, index) {
+  $('#ready-label').textContent = `Photo ${index + 1} of 8`;
+  $('#pose-prompt').hidden = false;
+  return new Promise(resolve => {
+    const { signal } = run.controller;
+    const finish = () => {
+      run.ready = null;
+      $('#ready-shot').onclick = null;
+      signal.removeEventListener('abort', finish);
+      $('#pose-prompt').hidden = true;
+      resolve();
+    };
+    run.ready = finish;
+    $('#ready-shot').onclick = finish;
+    signal.addEventListener('abort', finish, { once: true });
+  });
+}
+
+function countdown(signal) {
+  let seconds = Number($('#timer').value);
+  $('#countdown').textContent = String(seconds);
+  return new Promise(resolve => {
+    function finish() {
+      clearInterval(timer);
+      signal.removeEventListener('abort', finish);
+      $('#countdown').textContent = '';
+      resolve();
+    }
+    const timer = setInterval(() => {
+      if (--seconds === 0) finish();
+      else $('#countdown').textContent = String(seconds);
+    }, 1000);
+    signal.addEventListener('abort', finish, { once: true });
+  });
+}
+
+function endCapture() {
+  const run = state.capture;
+  if (!run) return;
+  state.capture = null;
+  run.controller.abort();
+  run.recognition?.abort();
+  run.stream?.getTracks().forEach(track => track.stop());
+  $('#video').srcObject = null;
+  $('#video').hidden = $('#demo-canvas').hidden = true;
+  $('#voice-capture').disabled = false;
+  $('#voice-status').textContent = '';
+  $('#retry-voice').hidden = $('#cancel-capture').hidden = $('#pose-prompt').hidden = true;
+  $('#camera-welcome').hidden = $('#start-capture').hidden = false;
+  $('#shot-progress').textContent = '8 photos';
+  $('#camera-status').textContent = 'Your camera stays off until you enable it.';
+}
+
 async function capture(demo = false) {
-  const generation = ++state.generation;
+  if (state.capture) return;
+  const run = { controller: new AbortController(), stream: null, recognition: null, ready: null };
+  state.capture = run;
+  const { signal } = run.controller;
+  const voice = $('#voice-capture').checked;
+  $('#voice-capture').disabled = true;
   state.photos = []; state.selected = [];
-  $('#start-capture').hidden = true; $('#cancel-capture').hidden = false;
+  state.print = { layout: 'matching', stickers: [] };
+  state.activeSticker = null; state.publishedStrip = null;
+  updatePrintControls();
+  $('#camera-welcome').hidden = $('#start-capture').hidden = true;
+  $('#cancel-capture').hidden = false;
+  $('#camera-status').textContent = demo ? 'Demo photos' : 'Opening camera…';
   if (!demo) {
     try {
-      state.stream = await navigator.mediaDevices.getUserMedia({ video: { deviceId: $('#camera-select').value ? { exact: $('#camera-select').value } : undefined }, audio: false });
-      if (generation !== state.generation) { state.stream.getTracks().forEach(track => track.stop()); return; }
-      $('#video').srcObject = state.stream; $('#video').hidden = false; $('#camera-welcome').hidden = true; await $('#video').play();
-    } catch { $('#camera-status').textContent = 'Camera unavailable. Check permission or try demo photos.'; $('#start-capture').hidden = false; $('#cancel-capture').hidden = true; return; }
-  } else $('#camera-welcome').hidden = true;
-  for (let index = 0; index < 8; index++) {
-    if (generation !== state.generation) return;
-    $('#pose-prompt').hidden = false;
-    $('#pose-prompt').innerHTML = `Photo ${index + 1} of 8 · Get ready <button type="button" id="ready-shot">I'm ready</button>`;
-    await new Promise(resolve => $('#ready-shot').addEventListener('click', resolve, { once: true }));
-    $('#pose-prompt').innerHTML = `3 · 2 · 1 <span>Get into your pose!</span>`;
-    for (let second = Number($('#timer').value); second > 0; second--) {
-      if (generation !== state.generation) return;
-      $('#countdown').textContent = `${second} · ${index + 1} / 8`;
-      await new Promise(resolve => setTimeout(resolve, 1000));
+      const deviceId = $('#camera-select').value;
+      const stream = await navigator.mediaDevices.getUserMedia({ video: deviceId ? { deviceId: { exact: deviceId } } : true, audio: false });
+      if (signal.aborted) { stream.getTracks().forEach(track => track.stop()); return; }
+      run.stream = stream;
+      $('#video').srcObject = stream;
+      $('#video').hidden = false;
+      await $('#video').play();
+      if (signal.aborted) return;
+      $('#camera-status').textContent = 'Camera on';
+    } catch {
+      if (!signal.aborted) { endCapture(); $('#camera-status').textContent = 'Camera unavailable. Check permission or try demo photos.'; }
+      return;
     }
-    if (generation !== state.generation) return;
-    const canvas = document.createElement('canvas'); canvas.width = 600; canvas.height = 450;
-    if (demo) drawDemo(canvas, index); else drawPhotoCover(canvas.getContext('2d'), $('#video'), 0, 0, 600, 450);
-    state.photos.push(canvas); $('#shot-progress').textContent = `${index + 1} of 8 photos`;
   }
-  if (state.stream) { state.stream.getTracks().forEach(track => track.stop()); state.stream = null; }
-  $('#countdown').textContent = ''; $('#pose-prompt').hidden = true; $('#start-capture').hidden = false; $('#cancel-capture').hidden = true;
+  if (voice) startVoice(run);
+  for (let index = 0; index < 8; index++) {
+    if (demo) { drawDemo($('#demo-canvas'), index); $('#demo-canvas').hidden = false; }
+    await waitForReady(run, index);
+    if (signal.aborted) return;
+    if (!voice) await countdown(signal);
+    if (signal.aborted) return;
+    const canvas = makeCanvas(600, 450);
+    if (demo) drawDemo(canvas, index); else drawPhotoCover(canvas.getContext('2d'), $('#video'), 0, 0, 600, 450);
+    state.photos.push(canvas);
+    $('#shot-progress').textContent = `${index + 1} of 8 photos`;
+  }
+  endCapture();
   fetch(apiUrl('/api/telemetry/capture'), { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ event: 'completed' }) }).catch(() => {});
   buildSelection(); show('select');
 }
@@ -472,13 +641,17 @@ function buildSelection() {
   $('#select-continue').disabled = true; $('#selection-count').textContent = '0 / 4 selected';
   state.photos.forEach((photo, index) => {
     const button = document.createElement('button'); button.className = 'photo-choice'; button.setAttribute('aria-label', `Select photo ${index + 1}`);
+    button.setAttribute('aria-pressed', 'false');
     const image = document.createElement('img'); image.src = photo.toDataURL(); button.append(image);
     button.onclick = () => {
       if (state.selected.includes(index)) state.selected = state.selected.filter(value => value !== index);
       else if (state.selected.length < 4) state.selected.push(index);
-      button.classList.toggle('selected', state.selected.includes(index));
-      button.setAttribute('aria-pressed', String(state.selected.includes(index)));
-      button.dataset.order = state.selected.includes(index) ? String(state.selected.indexOf(index) + 1) : '';
+      Array.from(grid.children).forEach((item, photoIndex) => {
+        const order = state.selected.indexOf(photoIndex);
+        item.classList.toggle('selected', order !== -1);
+        item.setAttribute('aria-pressed', String(order !== -1));
+        item.dataset.order = order === -1 ? '' : String(order + 1);
+      });
       $('#selection-count').textContent = `${state.selected.length} / 4 selected`;
       $('#select-continue').disabled = state.selected.length !== 4;
     };
@@ -490,7 +663,10 @@ $('#frame-continue').onclick = () => show('camera');
 $('#try-demo').onclick = () => capture(true);
 $('#enable-camera').onclick = () => capture(false);
 $('#start-capture').onclick = () => capture(false);
-$('#cancel-capture').onclick = () => { state.generation++; if (state.stream) state.stream.getTracks().forEach(track => track.stop()); state.stream = null; $('#countdown').textContent = ''; $('#camera-welcome').hidden = false; $('#start-capture').hidden = false; $('#cancel-capture').hidden = true; };
+$('#cancel-capture').onclick = endCapture;
+$('#back-frame').onclick = () => { endCapture(); show('frame'); };
+$('#retry-voice').onclick = () => { if (state.capture) startVoice(state.capture); };
+window.addEventListener('pagehide', endCapture);
 $('#select-continue').onclick = () => {
   show('style');
   $('#color-options').hidden = true;
@@ -503,12 +679,26 @@ $('#confirm-retake').onclick = () => { $('#retake-dialog').close(); show('camera
 $('#keep-photos').onclick = () => $('#retake-dialog').close();
 $('#back-select').onclick = () => show('select');
 $('#caption').oninput = renderStrip; $('#show-date').onchange = renderStrip;
-$('#save-local').onclick = () => { renderStrip(); const link = document.createElement('a'); link.href = $('#strip-preview').toDataURL(); link.download = 'fourfold.png'; link.click(); };
+function saveDataUrl(dataUrl) {
+  const link = document.createElement('a');
+  link.href = dataUrl;
+  link.download = 'fourfold.jpg';
+  link.click();
+}
+function saveStrip(canvas) {
+  saveDataUrl(canvas.toDataURL('image/jpeg', .92));
+}
+$('#save-local').onclick = () => saveStrip($('#strip-preview'));
 $('#publish').onclick = async () => {
   renderStrip(); $('#publish').disabled = true; $('#upload-status').textContent = 'Saving your photos…';
   try {
+    const strip = state.publishedStrip = $('#strip-preview').toDataURL('image/jpeg', .92);
+    const pickupImage = new Image();
+    pickupImage.src = strip;
+    await pickupImage.decode();
+    $('#pickup-strip').getContext('2d').drawImage(pickupImage, 0, 0);
     const photos = await Promise.all(state.photos.map(canvas => new Promise(resolve => canvas.toBlob(blob => { const reader = new FileReader(); reader.onload = () => resolve(reader.result); reader.readAsDataURL(blob); }, 'image/jpeg', .86))));
-    const response = await fetch(apiUrl('/api/sessions'), { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ strip: $('#strip-preview').toDataURL('image/png'), photos, eventName: $('#event-name').value, shareToGallery: $('#share-gallery').checked }) });
+    const response = await fetch(apiUrl('/api/sessions'), { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ strip, photos, eventName: $('#event-name').value, shareToGallery: $('#share-gallery').checked }) });
     if (!response.ok) throw new Error((await response.json()).error || 'Upload failed');
     const result = await response.json(); $('#qr-image').src = result.qrDataUrl; $('#pickup-link').href = result.url;
     $('#expiry-label').textContent = `Available for seven days, until ${new Date(result.expiresAt).toLocaleString()}.`;
@@ -517,10 +707,15 @@ $('#publish').onclick = async () => {
   } catch (error) { $('#upload-status').textContent = `${error.message} You can still save the strip here.`; }
   finally { $('#publish').disabled = false; }
 };
-$('#new-session').onclick = () => { state.generation++; location.reload(); };
-$('#pickup-save').onclick = () => $('#save-local').click();
+$('#new-session').onclick = () => location.reload();
+$('#pickup-save').onclick = () => saveDataUrl(state.publishedStrip);
 $('#fullscreen').onclick = () => document.documentElement.requestFullscreen?.();
 $('#settings-button').onclick = async () => { $('#settings').showModal(); try { const stream = await navigator.mediaDevices.getUserMedia({ video: true }); stream.getTracks().forEach(track => track.stop()); const devices = await navigator.mediaDevices.enumerateDevices(); $('#camera-select').replaceChildren(new Option('Default camera', ''), ...devices.filter(device => device.kind === 'videoinput').map((device, index) => new Option(device.label || `Camera ${index + 1}`, device.deviceId))); } catch { $('#hosting-status').textContent = 'Allow camera access to list connected cameras.'; } };
 $('#event-name').oninput = event => { $('#event-label').textContent = event.target.value || 'A little get-together'; };
-$('#timer').onchange = event => { $('#timer-hint').textContent = `${event.target.value} seconds to find each pose`; };
+function updateTimerHint() {
+  $('#timer-hint').textContent = $('#voice-capture').checked
+    ? 'Voice shutter · No countdown'
+    : `${$('#timer').value} seconds after you tap “I’m ready”`;
+}
+$('#timer').onchange = $('#voice-capture').onchange = updateTimerHint;
 fetch(apiUrl('/api/config')).then(response => response.json()).then(config => { $('#hosting-status').textContent = config.publicUrl ? `Phone downloads use ${config.publicUrl}` : 'Local preview links open on this computer. Configure PUBLIC_URL for phone pickup.'; $('#gallery-consent').hidden = !config.galleryEnabled; }).catch(() => {});

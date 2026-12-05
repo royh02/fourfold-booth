@@ -1,6 +1,6 @@
 # Fourfold
 
-A Korean four-cut photo booth web app for event guests. Take eight photos, choose four, style a strip, and collect a private download link. Guests can separately opt in to share the finished strip with the event organizer.
+A Korean four-cut photo booth web app for event guests. Take eight photos, choose four in order, then make two matching strips or use all eight photos. Add a frame, a filter, and emoji stickers before collecting a private download link. Optional voice shutter sits beside the manual button.
 
 ## Run locally
 
@@ -72,7 +72,7 @@ In another terminal, run:
 ADMIN_PASSWORD=browser-test-password npm run test:browser
 ```
 
-The browser check uses a local Chrome installation. Set `CHROME_PATH` when Chrome is not in a standard location. It tests generated demo images, phone pickup, organizer login, opted-in gallery sharing, telemetry, and mobile layout. It does not certify physical cameras or a Raspberry Pi.
+The browser check uses a local Chrome installation. Set `CHROME_PATH` when Chrome is not in a standard location. It tests a synthetic camera, voice and manual triggers, both strip layouts, sticker placement, QR downloads, the upload-size limit, organizer login, gallery sharing, and mobile layout. It does not certify physical cameras or a Raspberry Pi.
 
 ## Read the design
 

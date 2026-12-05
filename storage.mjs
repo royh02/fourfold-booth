@@ -110,11 +110,12 @@ export function createBoothStorage(backend, { now = Date.now } = {}) {
     initialize: () => backend.initialize?.(),
     async saveSession(id, session, expiresAt) {
       const prefix = `sessions/${id}/`;
+      const stripExtension = session.stripExtension || 'png';
       try {
-        const metadata = { id, eventName: session.eventName, expiresAt, shareToGallery: session.shareToGallery, ready: false };
+        const metadata = { id, eventName: session.eventName, expiresAt, shareToGallery: session.shareToGallery, stripExtension, ready: false };
         await backend.set(`${prefix}session.json`, JSON.stringify(metadata));
         const writes = await Promise.allSettled([
-          backend.set(`${prefix}strip.png`, session.strip),
+          backend.set(`${prefix}strip.${stripExtension}`, session.strip),
           ...session.photos.map((photo, index) => backend.set(`${prefix}photo-${index + 1}.jpg`, photo)),
         ]);
         const failure = writes.find(result => result.status === 'rejected');

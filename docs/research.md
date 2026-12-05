@@ -21,24 +21,26 @@ This inventory covers the main guest and operator functions. Individual products
 | Attraction | Welcome screen, sample strips, event branding | Branded welcome with original Korean-style frame samples |
 | Entry | Payment or free event sessions | Free sessions; no payment flow |
 | Preparation | Mirror/live preview, seating, props, lighting | Browser preview and preparation step; physical props and lighting remain venue choices |
-| Capture | Repeated countdowns, shutter feedback, pose changes | Eight timed shots with visible progress; explicit demo source |
+| Capture | Repeated countdowns, shutter feedback, pose changes | Eight ready prompts; optional voice shutter takes a photo immediately, while the manual mode keeps a configurable countdown |
 | Camera | Integrated camera or supported connected device | Built-in and USB cameras visible to the browser |
 | Photo selection | Automatic strip or choose favorites | Choose four of eight in strip order |
-| Effects | Color, monochrome, decorative frames | Color treatments and original themed frames; no face reshaping |
+| Effects | Color, monochrome, decorative frames | Color treatments, original themed frames, and emoji stickers; no face reshaping |
 | Review | Confirm result; some digital booths allow retakes | Review and restart capture before delivery |
-| Layout | Narrow strip, grid, event template | One four-cut strip, 600 × 1800 pixels |
-| Delivery | Prints, extra copies, digital files | PNG strip and eight JPEG originals through a private QR link |
+| Layout | Narrow strip, grid, event template | Two matching four-cut strips by default, or two different strips using all eight photos |
+| Delivery | Prints, extra copies, digital files | Paired JPEG strip and eight JPEG originals through a private QR link |
 | Sharing | QR, email, social sharing in modern booths | No account or email; link works for seven days |
 | Turnover | Return to welcome for next guest | Explicit next guest action and an inactivity warning/reset |
 | Privacy | Curtain and session separation | Clear booth state between guests; opaque links and expiring server files |
 | Operator setup | Event artwork, cameras, print settings | Camera, countdown, event name, and deployment configuration |
 | Printer health | Paper, ink/media, jams, queue handling | Deferred; later failures alert operator and show “Digital only for now” |
 | Offline use | Local capture and physical output | Capture/local strip saving remain available; offline phone transfer deferred |
-| Other formats | Passport, GIF/video, green screen, stickers | Deferred to keep the demo focused |
+| Other formats | Passport, GIF/video, green screen | Deferred to keep the demo focused |
 
 ## Confirmed product choices
 
 The user chose unattended event guests, free sessions, Korean four-cut styling, eight shots followed by four selected favorites, and internet-based digital pickup for the MVP. Both the final strip and all eight originals are downloadable. Pickup has no sign-in, and files expire after seven days. A temporary visual identity is sufficient because another designer will refine it later.
+
+Guests can choose two matching copies or use the four unselected photos for the second strip. Sticker placements repeat on both strips and are part of the downloaded image. Voice capture is optional. It accepts a spoken ready phrase or the on-screen button, with no countdown while voice mode is on.
 
 Both physical prints and offline phone pickup remain future requirements. Guests review before printing. If printing fails, the intended behavior is to alert the operator, warn arriving guests, and continue digitally. No copy-count policy was finalized.
 
