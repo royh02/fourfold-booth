@@ -330,7 +330,7 @@ const qrBadgeDifferences = await page.evaluate(async ({ stripDataUrl, qrDataUrl 
     return delta / pixels.length;
   });
 }, { stripDataUrl: uploadParts.strip, qrDataUrl: sessionLink.qrDataUrl });
-assert.ok(qrBadgeDifferences.every(difference => difference < 8), 'both strip corners contain the pickup QR');
+assert.ok(qrBadgeDifferences.every(difference => difference < 5), 'both strip corners contain the pickup QR');
 await page.waitForSelector('#pickup-screen:not([hidden])', { timeout: 20000 });
 assert.equal(await page.locator('#qr-image').getAttribute('src'), sessionLink.qrDataUrl);
 const pickupUrl = await page.locator('#pickup-link').getAttribute('href');
