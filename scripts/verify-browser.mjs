@@ -282,14 +282,14 @@ const finishedStrip = Buffer.from((await canvasJPEG('#strip-preview')).split(','
 const downloadEvent = page.waitForEvent('download');
 await page.locator('#save-local').click();
 const localStrip = await downloadEvent;
-assert.equal(localStrip.suggestedFilename(), 'fourfold-strips-together.jpg');
+assert.equal(localStrip.suggestedFilename(), 'fourfold-preview.jpg');
 assert.ok((await readFile(await localStrip.path())).equals(finishedStrip), 'download matches preview');
 const styleHalfDownloads = [];
 for (const [side, selector] of [[0, '#save-local-left'], [1, '#save-local-right']]) {
   const event = page.waitForEvent('download');
   await page.locator(selector).click();
   const download = await event;
-  assert.equal(download.suggestedFilename(), `fourfold-strip-${side === 0 ? 'left' : 'right'}.jpg`);
+  assert.equal(download.suggestedFilename(), `fourfold-preview-${side === 0 ? 'left' : 'right'}.jpg`);
   styleHalfDownloads.push(await readFile(await download.path()));
   assert.ok(styleHalfDownloads[side].equals(Buffer.from((await canvasHalfJPEG('#strip-preview', side)).split(',')[1], 'base64')));
 }
@@ -297,8 +297,14 @@ assert.notDeepEqual(styleHalfDownloads[0], styleHalfDownloads[1], 'the all-eight
 
 await page.locator('#gallery-consent').waitFor({ state: 'visible' });
 if (shareToGallery) await page.locator('#share-gallery').check();
+const pendingSessionLink = page.waitForResponse(response => new URL(response.url()).pathname === '/api/session-link');
 const pendingUpload = page.waitForRequest(request => request.method() === 'POST' && new URL(request.url()).pathname === '/api/sessions');
 await page.locator('#publish').click();
+const sessionLinkResponse = await pendingSessionLink;
+assert.equal(sessionLinkResponse.status(), 201);
+const sessionLink = await sessionLinkResponse.json();
+assert.match(sessionLink.id, /^[a-f0-9]{64}$/);
+assert.ok(sessionLink.qrDataUrl.startsWith('data:image/png;base64,'));
 const uploadRequest = await pendingUpload;
 const uploadBytes = uploadRequest.postDataBuffer().length;
 const uploadParts = JSON.parse(uploadRequest.postData());
@@ -306,10 +312,30 @@ const stripBase64Bytes = uploadParts.strip.length;
 const photoBase64Bytes = uploadParts.photos.reduce((total, photo) => total + photo.length, 0);
 assert.ok(uploadBytes < 5 * 1024 * 1024, `paired sheet and eight originals fit the production JSON limit: ${uploadBytes} bytes`);
 assert.equal(uploadParts.strip.startsWith('data:image/jpeg;base64,'), true);
-assert.ok(Buffer.from(uploadParts.strip.split(',')[1], 'base64').equals(finishedStrip), 'published strip matches the local download');
+assert.equal(uploadParts.id, sessionLink.id, 'the QR and uploaded session use the same private ID');
+const publishedStrip = Buffer.from(uploadParts.strip.split(',')[1], 'base64');
+assert.notDeepEqual(publishedStrip, finishedStrip, 'the published strip includes the session QR');
+const qrBadgeDifferences = await page.evaluate(async ({ stripDataUrl, qrDataUrl }) => {
+  const load = async source => { const image = new Image(); image.src = source; await image.decode(); return image; };
+  const [strip, qr] = await Promise.all([load(stripDataUrl), load(qrDataUrl)]);
+  const sheet = document.createElement('canvas'); sheet.width = strip.naturalWidth; sheet.height = strip.naturalHeight;
+  const sheetContext = sheet.getContext('2d'); sheetContext.drawImage(strip, 0, 0);
+  const expected = document.createElement('canvas'); expected.width = expected.height = 152;
+  const expectedContext = expected.getContext('2d'); expectedContext.fillStyle = '#fff'; expectedContext.fillRect(0, 0, 152, 152); expectedContext.drawImage(qr, 8, 8, 136, 136);
+  const expectedPixels = expectedContext.getImageData(0, 0, 152, 152).data;
+  return [0, 600].map(offset => {
+    const pixels = sheetContext.getImageData(offset + 438, 1645, 152, 152).data;
+    let delta = 0;
+    for (let i = 0; i < pixels.length; i++) delta += Math.abs(pixels[i] - expectedPixels[i]);
+    return delta / pixels.length;
+  });
+}, { stripDataUrl: uploadParts.strip, qrDataUrl: sessionLink.qrDataUrl });
+assert.ok(qrBadgeDifferences.every(difference => difference < 8), 'both strip corners contain the pickup QR');
 await page.waitForSelector('#pickup-screen:not([hidden])', { timeout: 20000 });
+assert.equal(await page.locator('#qr-image').getAttribute('src'), sessionLink.qrDataUrl);
 const pickupUrl = await page.locator('#pickup-link').getAttribute('href');
 if (!pickupUrl) failures.push('Published session did not return a pickup URL.');
+assert.equal(pickupUrl, sessionLink.url, 'the visible pickup link matches the QR embedded in the strip');
 const pickupPage = await browser.newPage({ viewport: { width: 390, height: 844 } });
 await pickupPage.goto(pickupUrl);
 await pickupPage.waitForSelector('#share-strip[src]');
@@ -331,7 +357,7 @@ if (!stripDownload || (await pickupPage.request.get(new URL(stripDownload, picku
 assert.equal(await pickupPage.locator('#download-strip').getAttribute('download'), 'fourfold-strips-together.jpg');
 const stripResponse = await pickupPage.request.get(new URL(stripDownload, pickupUrl).toString());
 assert.equal(stripResponse.headers()['content-type'], 'image/jpeg');
-assert.ok((await stripResponse.body()).equals(finishedStrip), 'QR download matches the local strip');
+assert.ok((await stripResponse.body()).equals(publishedStrip), 'QR download matches the QR-stamped strip');
 const pickupMatchesQR = await page.evaluate(async dataUrl => {
   const image = new Image(); image.src = dataUrl; await image.decode();
   const expected = document.createElement('canvas'); expected.width = image.naturalWidth; expected.height = image.naturalHeight;
@@ -345,7 +371,7 @@ const pickupDownloadEvent = page.waitForEvent('download');
 await page.locator('#pickup-save').click();
 const pickupDownload = await pickupDownloadEvent;
 assert.equal(pickupDownload.suggestedFilename(), 'fourfold-strips-together.jpg');
-assert.ok((await readFile(await pickupDownload.path())).equals(finishedStrip), 'pickup save matches the QR download');
+assert.ok((await readFile(await pickupDownload.path())).equals(publishedStrip), 'pickup save matches the QR download');
 const localHalfDownloads = [];
 for (const [side, selector] of [[0, '#pickup-save-left'], [1, '#pickup-save-right']]) {
   const event = page.waitForEvent('download');

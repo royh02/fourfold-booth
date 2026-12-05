@@ -251,7 +251,7 @@ function stamp(ctx, frame, x, y, size, rotation = 0) {
   ctx.restore();
 }
 
-function drawFrameStrip(canvas, photos, frameId, filterId, strength, caption, date) {
+function drawFrameStrip(canvas, photos, frameId, filterId, strength, caption, date, reserveQr = false) {
   const frame = frames[frameId];
   const ctx = canvas.getContext('2d');
   ctx.save();
@@ -295,12 +295,12 @@ function drawFrameStrip(canvas, photos, frameId, filterId, strength, caption, da
   ctx.fillStyle = frame.ink;
   ctx.textAlign = 'center';
   ctx.font = 'italic 48px Georgia, serif';
-  ctx.fillText(caption || frame.name, 300, 1715, 490);
+  ctx.fillText(caption || frame.name, reserveQr ? 232 : 300, 1715, reserveQr ? 380 : 490);
   ctx.font = '600 18px monospace';
   const imprint = date ? frame.name.toUpperCase() + '  /  ' + date : frame.name.toUpperCase();
-  ctx.fillText(imprint, 300, 1764, 455);
+  ctx.fillText(imprint, reserveQr ? 232 : 300, 1764, reserveQr ? 380 : 455);
   stamp(ctx, frame, 43, 1740, .87);
-  stamp(ctx, frame, 557, 1740, .87);
+  if (!reserveQr) stamp(ctx, frame, 557, 1740, .87);
   ctx.restore();
 }
 
@@ -310,12 +310,13 @@ function selectedPhotos() {
 
 const stripSide = makeCanvas(600, 1800);
 
-function renderStrip() {
-  if (state.selected.length !== 4) return;
-  const sheet = $('#strip-preview').getContext('2d');
+function renderStripCanvas(qrImage = null) {
+  if (state.selected.length !== 4) return null;
+  const canvas = makeCanvas(1200, 1800);
+  const sheet = canvas.getContext('2d');
   const date = $('#show-date').checked ? new Date().toLocaleDateString() : '';
   function paintSide(photos) {
-    drawFrameStrip(stripSide, photos, state.frame, state.filter, state.strength, $('#caption').value, date);
+    drawFrameStrip(stripSide, photos, state.frame, state.filter, state.strength, $('#caption').value, date, Boolean(qrImage));
     const ctx = stripSide.getContext('2d');
     ctx.save();
     ctx.font = '76px "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif';
@@ -324,12 +325,24 @@ function renderStrip() {
     for (const { emoji, x, y } of state.print.stickers) {
       ctx.fillText(emoji, x * stripSide.width, y * stripSide.height);
     }
+    if (qrImage) {
+      ctx.fillStyle = '#fff';
+      ctx.fillRect(438, 1645, 152, 152);
+      ctx.drawImage(qrImage, 446, 1653, 136, 136);
+    }
     ctx.restore();
   }
   paintSide(selectedPhotos());
   sheet.drawImage(stripSide, 0, 0);
   if (state.print.layout === 'all-eight') paintSide(state.photos.filter((_, index) => !state.selected.includes(index)));
   sheet.drawImage(stripSide, stripSide.width, 0);
+  return canvas;
+}
+
+function renderStrip() {
+  const canvas = renderStripCanvas();
+  if (!canvas) return;
+  $('#strip-preview').getContext('2d').drawImage(canvas, 0, 0);
   $('#preview-label').textContent = frames[state.frame].name + ' · ' + filters[state.filter].name;
 }
 
@@ -356,7 +369,10 @@ $('#strip-preview').onclick = event => {
   if (!state.activeSticker) return;
   const box = event.currentTarget.getBoundingClientRect();
   const stripX = (event.clientX - box.left) / box.width * 2;
-  state.print.stickers.push({ emoji: state.activeSticker, x: stripX % 1, y: (event.clientY - box.top) / box.height });
+  const x = stripX % 1;
+  const y = (event.clientY - box.top) / box.height;
+  if (x > .69 && y > .88) return;
+  state.print.stickers.push({ emoji: state.activeSticker, x, y });
   updatePrintControls();
 };
 $('#undo-sticker').onclick = () => { state.print.stickers.pop(); updatePrintControls(); };
@@ -688,31 +704,40 @@ function saveDataUrl(dataUrl, filename = 'fourfold.jpg') {
 function saveStrip(canvas, filename = 'fourfold-strips-together.jpg') {
   saveDataUrl(canvas.toDataURL('image/jpeg', .92), filename);
 }
-function saveStripSide(sheet, side) {
+function saveStripSide(sheet, side, prefix = 'fourfold-strip') {
   const width = sheet.width / 2;
   const canvas = makeCanvas(width, sheet.height);
   canvas.getContext('2d').drawImage(sheet, side * width, 0, width, sheet.height, 0, 0, width, sheet.height);
-  saveStrip(canvas, `fourfold-strip-${side === 0 ? 'left' : 'right'}.jpg`);
+  saveStrip(canvas, `${prefix}-${side === 0 ? 'left' : 'right'}.jpg`);
 }
-$('#save-local').onclick = () => saveStrip($('#strip-preview'));
-$('#save-local-left').onclick = () => saveStripSide($('#strip-preview'), 0);
-$('#save-local-right').onclick = () => saveStripSide($('#strip-preview'), 1);
+$('#save-local').onclick = () => saveStrip($('#strip-preview'), 'fourfold-preview.jpg');
+$('#save-local-left').onclick = () => saveStripSide($('#strip-preview'), 0, 'fourfold-preview');
+$('#save-local-right').onclick = () => saveStripSide($('#strip-preview'), 1, 'fourfold-preview');
 $('#publish').onclick = async () => {
-  renderStrip(); $('#publish').disabled = true; $('#upload-status').textContent = 'Saving your photos…';
+  renderStrip(); $('#publish').disabled = true; $('#upload-status').textContent = 'Preparing your photos and private QR…';
   try {
-    const strip = state.publishedStrip = $('#strip-preview').toDataURL('image/jpeg', .92);
+    const linkResponse = await fetch(apiUrl('/api/session-link'), { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' });
+    if (!linkResponse.ok) throw new Error((await linkResponse.json()).error || 'Could not create a pickup QR');
+    const sessionLink = await linkResponse.json();
+    const qrImage = new Image();
+    qrImage.src = sessionLink.qrDataUrl;
+    await qrImage.decode();
+    const publishedCanvas = renderStripCanvas(qrImage);
+    const strip = state.publishedStrip = publishedCanvas.toDataURL('image/jpeg', .92);
     const pickupImage = new Image();
     pickupImage.src = strip;
     await pickupImage.decode();
     $('#pickup-strip').getContext('2d').drawImage(pickupImage, 0, 0);
     const photos = await Promise.all(state.photos.map(canvas => new Promise(resolve => canvas.toBlob(blob => { const reader = new FileReader(); reader.onload = () => resolve(reader.result); reader.readAsDataURL(blob); }, 'image/jpeg', .86))));
-    const response = await fetch(apiUrl('/api/sessions'), { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ strip, photos, eventName: $('#event-name').value, shareToGallery: $('#share-gallery').checked }) });
+    const response = await fetch(apiUrl('/api/sessions'), { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ id: sessionLink.id, strip, photos, eventName: $('#event-name').value, shareToGallery: $('#share-gallery').checked }) });
     if (!response.ok) throw new Error((await response.json()).error || 'Upload failed');
-    const result = await response.json(); $('#qr-image').src = result.qrDataUrl; $('#pickup-link').href = result.url;
+    const result = await response.json();
+    if (result.id !== sessionLink.id || result.url !== sessionLink.url) throw new Error('The pickup QR did not match this session.');
+    $('#qr-image').src = sessionLink.qrDataUrl; $('#pickup-link').href = result.url;
     $('#expiry-label').textContent = `Available for seven days, until ${new Date(result.expiresAt).toLocaleString()}.`;
     $('#local-warning').hidden = Boolean((await (await fetch(apiUrl('/api/config'))).json()).publicUrl);
     show('pickup');
-  } catch (error) { $('#upload-status').textContent = `${error.message} You can still save the strip here.`; }
+  } catch (error) { $('#upload-status').textContent = `${error.message} You can still save a preview without a QR code.`; }
   finally { $('#publish').disabled = false; }
 };
 $('#new-session').onclick = () => location.reload();

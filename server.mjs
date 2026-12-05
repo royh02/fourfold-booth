@@ -81,10 +81,12 @@ function imageBytes(value, format) {
 
 function parseSession(body) {
   if (!body || typeof body !== 'object' || Array.isArray(body)) throw new HttpError(400, 'A session object is required.');
+  if (body.id !== undefined && (typeof body.id !== 'string' || !TOKEN.test(body.id))) throw new HttpError(400, 'The session ID is not valid.');
   if (!Array.isArray(body.photos) || body.photos.length !== 8) throw new HttpError(400, 'A session must contain exactly eight photos.');
   if (typeof body.eventName !== 'string' || body.eventName.length > 80) throw new HttpError(400, 'The event name must be at most 80 characters.');
   const stripFormat = typeof body.strip === 'string' && body.strip.startsWith('data:image/jpeg;base64,') ? 'jpeg' : 'png';
   return {
+    id: body.id || null,
     strip: imageBytes(body.strip, stripFormat),
     stripExtension: stripFormat === 'jpeg' ? 'jpg' : 'png',
     photos: body.photos.map(photo => imageBytes(photo, 'jpeg')),
@@ -139,6 +141,14 @@ export async function createBoothHandler({ dataDir = resolve(ROOT, '.data'), ass
     };
     const requestOrigin = request.headers.get('origin');
     const corsOrigins = [origin, PORTFOLIO_ORIGIN].filter(Boolean);
+    const checkBoothOrigin = () => {
+      const port = getPort();
+      const allowedOrigins = [...corsOrigins, `http://localhost:${port}`, `http://127.0.0.1:${port}`, `http://[::1]:${port}`];
+      if ((requestOrigin && !allowedOrigins.includes(requestOrigin)) || (!requestOrigin && request.headers.get('sec-fetch-site') === 'cross-site')) {
+        throw new HttpError(403, 'Open the booth on its own website to save photos.');
+      }
+      return port;
+    };
     if (requestOrigin && corsOrigins.includes(requestOrigin)) {
       headers['Access-Control-Allow-Origin'] = requestOrigin;
       headers['Access-Control-Allow-Methods'] = 'GET, POST, OPTIONS';
@@ -170,14 +180,20 @@ export async function createBoothHandler({ dataDir = resolve(ROOT, '.data'), ass
           return json(200, gallery, headers);
         }
       }
-      if (request.method === 'POST' && url.pathname === '/api/sessions') {
-        const port = getPort();
-        const allowedOrigins = [...corsOrigins, `http://localhost:${port}`, `http://127.0.0.1:${port}`, `http://[::1]:${port}`];
-        if ((requestOrigin && !allowedOrigins.includes(requestOrigin)) || (!requestOrigin && request.headers.get('sec-fetch-site') === 'cross-site')) {
-          throw new HttpError(403, 'Open the booth on its own website to save photos.');
-        }
-        const session = parseSession(await readJson(request, maxBodyBytes));
+      if (request.method === 'POST' && url.pathname === '/api/session-link') {
+        const port = checkBoothOrigin();
+        await readJson(request, 1024);
         const id = randomBytes(32).toString('hex');
+        const shareUrl = `${origin || `http://localhost:${port}`}/s/${id}`;
+        const qrDataUrl = await QRCode.toDataURL(shareUrl, { width: 384, margin: 3, errorCorrectionLevel: 'M' });
+        return json(201, { id, url: shareUrl, qrDataUrl }, headers);
+      }
+      if (request.method === 'POST' && url.pathname === '/api/sessions') {
+        const port = checkBoothOrigin();
+        const session = parseSession(await readJson(request, maxBodyBytes));
+        const id = session.id || randomBytes(32).toString('hex');
+        delete session.id;
+        if (await boothStorage.getSession(id)) throw new HttpError(409, 'This photo session already exists. Start again to create a new link.');
         const expiresAt = new Date(now() + RETENTION_MS).toISOString();
         const shareUrl = `${origin || `http://localhost:${port}`}/s/${id}`;
         const qrDataUrl = await QRCode.toDataURL(shareUrl, { width: 384, margin: 3, errorCorrectionLevel: 'M' });

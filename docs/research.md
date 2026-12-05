@@ -27,7 +27,7 @@ This inventory covers the main guest and operator functions. Individual products
 | Effects | Color, monochrome, decorative frames | Color treatments, original themed frames, and emoji stickers; no face reshaping |
 | Review | Confirm result; some digital booths allow retakes | Review and restart capture before delivery |
 | Layout | Narrow strip, grid, event template | Two matching four-cut strips by default, or two different strips using all eight photos |
-| Delivery | Prints, extra copies, digital files | Paired JPEG strip and eight JPEG originals through a private QR link |
+| Delivery | Prints, extra copies, digital files | QR-stamped paired JPEG strips and eight JPEG originals through a private QR link |
 | Sharing | QR, email, social sharing in modern booths | No account or email; link works for seven days |
 | Turnover | Return to welcome for next guest | Explicit next guest action and an inactivity warning/reset |
 | Privacy | Curtain and session separation | Clear booth state between guests; opaque links and expiring server files |

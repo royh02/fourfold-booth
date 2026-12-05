@@ -1,6 +1,6 @@
 # Fourfold
 
-A Korean four-cut photo booth web app for event guests. Take eight photos, choose four in order, then make two matching strips or use all eight photos. Add a frame, a filter, and emoji stickers before collecting a private download link. Optional voice shutter sits beside the manual button.
+A Korean four-cut photo booth web app for event guests. Take eight photos, choose four in order, then make two matching strips or use all eight photos. Add a frame, a filter, and emoji stickers before collecting a private download link. Published strips carry a QR code to that private pickup page. Guests can download each half separately or keep the paired sheet together. Optional voice shutter sits beside the manual button.
 
 ## Run locally
 
