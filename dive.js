@@ -10,7 +10,7 @@ const ink = strip.getContext('2d'), sprite = $('#krill').getContext('2d');
     sprite.fillRect(x,y,1,1);
   });
 });
-const prompts = ['One hand up','Arms wide','Hands overhead','Crab claws'];
+const prompts = ['Raised hand','Arms wide','Hands overhead','Crab claws'];
 let detector, round = 0, total = 0;
 function describe(points,w,h) {
   if (!points || [0,11,12,13,14,15,16].some(i => points[i].visibility < .55 ||
@@ -25,10 +25,10 @@ function describe(points,w,h) {
       out:Math.abs(e.x-s.x)>.28*span, bent:dot > -.45*Math.hypot(s.x-e.x,s.y-e.y)*Math.hypot(hand.x-e.x,hand.y-e.y)};
   });
   const words=[];
-  if (arms[0].up !== arms[1].up) words.push('one hand raised');
-  if (Math.abs(p[15].x-p[16].x)>2.1*span) words.push('arms spread wide');
-  if (arms.every(a=>a.high)) words.push('hands overhead');
-  if (arms.every(a=>a.up && a.out && a.bent)) words.push('open crab claws');
+  if (arms[0].up !== arms[1].up) words.push(prompts[0]);
+  if (Math.abs(p[15].x-p[16].x)>2.1*span) words.push(prompts[1]);
+  if (arms.every(a=>a.high)) words.push(prompts[2]);
+  if (arms.every(a=>a.up && a.out && a.bent)) words.push(prompts[3]);
   if (Math.abs(p[7].y-p[8].y)>.09*span) words.push('head tilted');
   if (Math.abs(p[11].y-p[12].y)>.14*span) words.push('shoulders angled');
   if (Math.abs(p[15].y-p[16].y)>.65*span) words.push('staggered hands');
@@ -36,9 +36,9 @@ function describe(points,w,h) {
   return words;
 }
 function judge(words,index) {
-  const cue=['one hand raised','arms spread wide','hands overhead','open crab claws'][index];
+  const cue=prompts[index];
   if (!words.includes(cue)) return;
-  const details = words.filter(word => word !== 'bent elbow' || !words.includes('open crab claws'));
+  const details = words.filter(word => word !== 'bent elbow' || !words.includes(prompts[3]));
   const points = 20 * Math.min(5,details.length);
   return {points,meters:points*10};
 }
@@ -52,7 +52,7 @@ function pose() {
   $('#card').style.transform='';
   $('#prompt').textContent=(round+1)+'/4 · '+prompts[round];
   video.hidden=false;
-  $('#note').textContent=round===3?'Elbows out, hands up.':'Hold until the flash.';
+  $('#note').textContent=round===3?'Elbows out.':'Hold until the flash.';
   ready('Snap in 3s',snap);
 }
 function stop() {
@@ -103,8 +103,11 @@ async function snap() {
   const {meters,points}=result;
   const caption='Complexity '+points+'/100 · '+meters+' m';
   video.hidden=true;
-  $('#prompt').textContent='DIVE '+(round+1)+' / 4';
-  $('#label').textContent=prompts[round];
+  const detail=words.find(word=>word==='head tilted' || word==='shoulders angled')
+    ?? words.find(word=>word==='staggered hands')
+    ?? prompts[round];
+  const description=detail[0].toUpperCase()+detail.slice(1);
+  $('#label').textContent=description;
   $('#note').textContent='↓';
   $('#ocean').hidden=$('#card').hidden=$('#depth').hidden=false;
   button.textContent='Diving…';
@@ -114,12 +117,12 @@ async function snap() {
   $('#note').textContent='Complexity  +'+points+' pts';
   if (!matchMedia('(prefers-reduced-motion: reduce)').matches)
     $('#note').animate([{transform:'scale(.65)'},{transform:'scale(1.15)'},{transform:'scale(1)'}],380);
-  printRound(caption);
+  printRound(caption,description);
   round++;
   if(round===4) stop();
   ready(round===4?'See my strip':'Next pose',round===4?finish:pose);
 }
-function printRound(caption) {
+function printRound(caption,description) {
   const y=round*480;
   ink.fillStyle=['#086b84','#105183','#113666','#151943'][round];
   ink.fillRect(0,y,600,480);
@@ -133,7 +136,7 @@ function printRound(caption) {
   ink.drawImage(shot,300-w/2,y+208-h/2,w,h);
   ink.fillStyle='#fff3ce';
   ink.font='bold 23px monospace';
-  ink.fillText(prompts[round],24,y+430,470);
+  ink.fillText(description,24,y+430,470);
   ink.fillStyle='#85ffe5';
   ink.fillText(caption,24,y+461);
 }
