@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Krill Dive · Fourfold</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:linear-gradient(#087ea1,#063665 48%,#050d2c);min-height:100svh;color:#efffff;font:16px/1.4 monospace;text-align:center}
+main{max-width:540px;margin:auto;padding:16px}nav{display:flex;justify-content:space-between}a{color:#affff1}h1{font:bold clamp(32px,9vw,52px) monospace;letter-spacing:-2px;text-shadow:4px 4px #042248;margin:12px 0;color:#ffe89b}
+#krill{width:78px;image-rendering:pixelated;animation:swim 3s ease-in-out infinite alternate;vertical-align:middle}
+@keyframes swim{to{transform:translateY(-8px) rotate(7deg)}}
+#sea{position:relative;height:clamp(290px,47svh,490px);overflow:hidden;background:radial-gradient(circle,#7af9ef55 2px,transparent 3px) 0 0/63px 77px,linear-gradient(#43dccc 0 3%,#0a91b5 3%,#052055 65%,#02071e);border:4px solid #063050;box-shadow:0 5px #001334;animation:rise 6s linear infinite}
+@keyframes rise{to{background-position:0 -77px,0 0}}
+video,#strip{width:100%;height:100%;object-fit:contain}video{transform:scaleX(-1);background:#031433}
+#card{position:absolute;left:14%;width:72%;top:4%;background:#fff3ce;color:#042148;padding:6px;font-weight:bold;box-shadow:5px 5px #00132d;transition:top 1.6s ease-in-out}
+#shot{display:block;width:100%;height:21svh;max-height:155px;object-fit:contain;background:#031433}
+#depth{position:absolute;right:4px;top:4px;background:#041b39;padding:5px;color:#9dffed}
+button,#save{display:inline-block;background:#ff9c84;color:#131939;font:bold 17px monospace;border:3px solid #12163a;box-shadow:0 4px #030f2c;padding:13px 20px;cursor:pointer;text-decoration:none}button:disabled{opacity:.65}
+[hidden]{display:none!important}#note{min-height:44px}h2{font-size:19px}small{display:block;color:#aeebef;margin-top:20px}
+@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style>
+<main>
+<nav><a href="/">← Fourfold</a><b id="score">0 / 400 PTS</b></nav>
+<h1><canvas id="krill" width="16" height="12"></canvas> KRILL DIVE</h1>
+<h2 id="prompt">Four poses. How deep can you go?</h2>
+<div id="sea">
+<video muted playsinline hidden></video>
+<div id="card" hidden><canvas id="shot"></canvas><span id="label"></span></div>
+<b id="depth" hidden></b><canvas id="strip" width="600" height="2040" hidden></canvas>
+<div id="intro" style="padding:10% 7%">≈ ≈ ≈<h2>01 · Catch a wave<br>02 · Manta wings<br>03 · Jellyfish<br>04 · Crab claws</h2>Match each cue, then add flair with a head tilt, bent elbows or an uneven stance.</div>
+</div>
+<p id="note" role="status">Stand back so both hands and shoulders fit. You choose when to snap.</p>
+<a id="save" hidden download="krill-dive.png">Save strip</a> <button>Start dive</button>
+<small>Solo · Photos stay on this device · Rarity estimates pose complexity, not player statistics.</small>
+</main><script type="module" src="/dive.js"></script></html>
