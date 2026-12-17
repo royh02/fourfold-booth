@@ -10,8 +10,7 @@ const ink = strip.getContext('2d'), sprite = $('#krill').getContext('2d');
     sprite.fillRect(x,y,1,1);
   });
 });
-const prompts = ['Catch a wave · Raise one hand','Manta wings · Spread arms wide','Jellyfish · Both hands overhead','Crab claws · Elbows out, hands up'];
-const tiers = ['Lagoon','Reef','Twilight','Abyss','Trench'];
+const prompts = ['One hand up','Arms wide','Hands overhead','Crab claws'];
 let detector, round = 0, total = 0;
 function describe(points,w,h) {
   if (!points || [0,11,12,13,14,15,16].some(i => points[i].visibility < .55 ||
@@ -39,9 +38,9 @@ function describe(points,w,h) {
 function judge(words,index) {
   const cue=['one hand raised','arms spread wide','hands overhead','open crab claws'][index];
   if (!words.includes(cue)) return;
-  const extras=words.filter(word=>word!==cue && !(index===3 && word==='bent elbow'));
-  const level=Math.min(4,extras.length);
-  return {tier:tiers[level],points:[15,35,55,80,100][level],meters:[15,120,450,1200,3000][level]};
+  const details = words.filter(word => word !== 'bent elbow' || !words.includes('open crab claws'));
+  const points = 20 * Math.min(5,details.length);
+  return {points,meters:points*10};
 }
 function ready(label,action) {
   button.textContent=label;
@@ -49,11 +48,11 @@ function ready(label,action) {
   button.disabled=false;
 }
 function pose() {
-  $('#card').hidden=$('#depth').hidden=true;
-  $('#card').style.top='4%';
+  $('#ocean').hidden=$('#card').hidden=$('#depth').hidden=true;
+  $('#card').style.transform='';
   $('#prompt').textContent=(round+1)+'/4 · '+prompts[round];
   video.hidden=false;
-  $('#note').textContent='Keep both hands in view. Hold your pose until the flash.';
+  $('#note').textContent=round===3?'Elbows out, hands up.':'Hold until the flash.';
   ready('Snap in 3s',snap);
 }
 function stop() {
@@ -97,35 +96,28 @@ async function snap() {
   } catch(error) { console.error(error); }
   const result=words && judge(words,round);
   if (!result) {
-    $('#note').textContent=words?'Try the cue again. Saw '+(words.join(', ')||'a neutral pose')+'.':'Step back so your head, shoulders, elbows and hands are visible.';
+    $('#note').textContent=words?'Try again · '+prompts[round]:'Step back · Show both hands.';
     ready('Retry in 3s',snap);
     return;
   }
-  const {tier,meters,points}=result;
-  const caption=tier+' · '+meters+' m · +'+points+' pts';
+  const {meters,points}=result;
+  const caption='Complexity '+points+'/100 · '+meters+' m';
+  video.hidden=true;
+  $('#prompt').textContent='DIVE '+(round+1)+' / 4';
+  $('#label').textContent=prompts[round];
+  $('#note').textContent='↓';
+  $('#ocean').hidden=$('#card').hidden=$('#depth').hidden=false;
+  button.textContent='Diving…';
+  await descend(meters);
   total+=points;
   $('#score').textContent=total+' / 400 PTS';
-  video.hidden=true;
-  $('#label').textContent=prompts[round].split(' · ')[0];
-  $('#note').textContent=words.join(' · ');
-  $('#card').hidden=$('#depth').hidden=false;
-  button.textContent='Diving…';
-  $('#depth').textContent='0 m';
-  const begin=performance.now();
-  const distance=($('#sea').clientHeight-$('#card').offsetHeight-18)*(.16+.84*Math.sqrt(meters/3000));
-  $('#card').getBoundingClientRect();
-  $('#card').style.top=distance+'px';
-  function dive(now) {
-    const progress=Math.min(1,(now-begin)/1600);
-    $('#depth').textContent=Math.floor(progress*meters)+' m';
-    if(progress<1) return requestAnimationFrame(dive);
-    $('#note').textContent=caption+' — '+words.join(', ');
-    printRound(caption);
-    round++;
-    if(round===4) stop();
-    ready(round===4?'See my strip':'Next pose',round===4?finish:pose);
-  }
-  requestAnimationFrame(dive);
+  $('#note').textContent='Complexity  +'+points+' pts';
+  if (!matchMedia('(prefers-reduced-motion: reduce)').matches)
+    $('#note').animate([{transform:'scale(.65)'},{transform:'scale(1.15)'},{transform:'scale(1)'}],380);
+  printRound(caption);
+  round++;
+  if(round===4) stop();
+  ready(round===4?'See my strip':'Next pose',round===4?finish:pose);
 }
 function printRound(caption) {
   const y=round*480;
@@ -146,7 +138,7 @@ function printRound(caption) {
   ink.fillText(caption,24,y+461);
 }
 function finish() {
-  $('#card').hidden=$('#depth').hidden=true;
+  $('#ocean').hidden=$('#card').hidden=$('#depth').hidden=true;
   ink.fillStyle='#071a37';
   ink.fillRect(0,1920,600,120);
   ink.fillStyle='#ffe89b';
@@ -159,3 +151,66 @@ function finish() {
   ready('Play again',()=>location.reload());
 }
 ready('Start dive',start);
+
+function descend(meters) {
+  const ocean=$('#ocean'), card=$('#card');
+  const w=ocean.width=200, h=ocean.height=Math.round(200*ocean.clientHeight/ocean.clientWidth);
+  const ctx=ocean.getContext('2d');
+  ctx.imageSmoothingEnabled=false;
+  const still=matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const start=performance.now();
+  const travel=Math.max(0,ocean.clientHeight-card.offsetHeight-46);
+  return new Promise(resolve=>{
+    function frame(now) {
+      const t=still?1:Math.min(1,(now-start)/(1900+meters*.85));
+      const fall=Math.max(0,(t-.12)/.88);
+      const progress=fall*fall*(3-2*fall);
+      const depth=meters*progress;
+      const scroll=depth*.65;
+      const surface=Math.round(h*.26-scroll);
+      const gradient=ctx.createLinearGradient(0,0,0,h);
+      gradient.addColorStop(0,'#32d9dc');
+      gradient.addColorStop(1,'#064381');
+      ctx.fillStyle=gradient;
+      ctx.fillRect(0,0,w,h);
+      ctx.fillStyle='rgba(2,5,42,'+(.15+.8*depth/1000)+')';
+      ctx.fillRect(0,0,w,h);
+      if(surface>0) {
+        ctx.fillStyle='#ffcfa8';
+        ctx.fillRect(0,0,w,surface);
+        ctx.fillStyle='#ecffff';
+        for(let x=0;x<w;x+=4) ctx.fillRect(x,surface+Math.round(2*Math.sin(x*.2+t*25)),4,3);
+      }
+      for(let i=0;i<75;i++) {
+        const y=Math.floor((i*47-scroll*(.25+i%4*.24)-t*40+1200*h)%h);
+        if(y<surface) continue;
+        const x=Math.round((i*73)%w+3*Math.sin(i+t*8));
+        ctx.fillStyle=i%3?'#8bfaff77':'#eeffffbb';
+        ctx.fillRect(x,y,2,i%3?2:3+Math.floor(6*Math.sin(progress*Math.PI)));
+      }
+      for(let i=0;i<14;i++) {
+        const y=Math.round(h*.6+i*65-scroll);
+        const x=Math.round((i%2?8:166)+6*Math.sin(t*9+i));
+        ctx.drawImage($('#krill'),x,y,24,18);
+        ctx.drawImage($('#krill'),x+10,y+17,14,11);
+      }
+      const splash=(t-.12)*4;
+      if(splash>0 && splash<1) {
+        ctx.fillStyle='#dcffff';
+        for(let i=0;i<24;i++) {
+          const x=100+(i%2?1:-1)*(45+splash*(30+i*2));
+          const y=h*.26-(30+i)*Math.sin(splash*Math.PI)+splash*30;
+          ctx.fillRect(Math.round(x),Math.round(y),3,4);
+        }
+      }
+      const entry=Math.max(0,1-t/.18);
+      const y=travel*(.28+.72*meters/1000)*progress-entry*entry*ocean.clientHeight;
+      const tilt=Math.sin(t*13)*4*(1-t);
+      card.style.transform='translateY('+y+'px) rotate('+tilt+'deg) scale('+(1-.12*Math.sin(t*Math.PI))+')';
+      $('#depth').textContent=Math.round(depth)+' m';
+      if(t<1) requestAnimationFrame(frame);
+      else resolve();
+    }
+    requestAnimationFrame(frame);
+  });
+}
